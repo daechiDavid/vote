@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>학급 임원 선거</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+        /* 스티커 애니메이션 */
+        .sticker-small, .sticker-large {
+            animation: pop-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: none; 
+        }
+        .sticker-large {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        @keyframes pop-in {
+            0% { transform: scale(0.5); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        /* 커스텀 스크롤바 */
+        .custom-scrollbar::-webkit-scrollbar { width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #888; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #555; }
+        /* 모달 애니메이션 */
+        .modal-enter { animation: modal-fade-in 0.3s ease-out; }
+        .modal-leave { animation: modal-fade-out 0.3s ease-in; }
+        @keyframes modal-fade-in {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes modal-fade-out {
+            from { opacity: 1; transform: translateY(0); }
+            to { opacity: 0; transform: translateY(-20px); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+
+    <!-- 초기 설정 화면 -->
+    <div id="setup-screen" class="bg-white p-8 rounded-2xl shadow-lg w-full max-w-md transition-opacity duration-500">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">학급 임원 선거 설정</h1>
+        <div class="space-y-4">
+            <div><label for="total-students" class="block text-sm font-medium text-gray-700">총 학생 수</label><input type="number" id="total-students" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" placeholder="예: 25"></div>
+            <div><label for="absent-students" class="block text-sm font-medium text-gray-700">결석생 수</label><input type="number" id="absent-students" value="0" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"></div>
+            <div><label for="male-candidates" class="block text-sm font-medium text-gray-700">남학생 출마자 명단 (쉼표로 구분)</label><input type="text" id="male-candidates" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" placeholder="예: 김철수, 이영민, 박지훈"></div>
+            <div><label for="female-candidates" class="block text-sm font-medium text-gray-700">여학생 출마자 명단 (쉼표로 구분)</label><input type="text" id="female-candidates" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" placeholder="예: 박영희, 이수진, 최은서"></div>
+        </div>
+        <button id="start-button" class="mt-8 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg focus:outline-none focus:shadow-outline transform transition hover:scale-105 duration-300">투표 시작하기</button>
+        <p id="error-message" class="text-red-500 text-center mt-4"></p>
+    </div>
+
+    <!-- 투표 진행 화면 -->
+    <div id="vote-screen" class="hidden w-full h-screen p-4 md:p-8 flex flex-col transition-opacity duration-500">
+        <div class="flex justify-center mb-4">
+            <button id="revote-button" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg shadow-md transition-transform transform hover:scale-105">재투표 설정</button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-8 flex-grow h-full">
+            <!-- 남학생 투표 섹션 -->
+            <div class="bg-blue-50 p-6 rounded-2xl shadow-lg flex flex-col h-full">
+                <h2 class="text-2xl md:text-3xl font-bold text-center text-blue-800 mb-4">👦🏻 남학생 후보</h2>
+                <div class="text-center text-lg font-semibold text-blue-700 mb-4 bg-blue-100 p-2 rounded-lg flex justify-center items-center gap-4">
+                    <span>투표 현황: <span id="male-current-votes">0</span> / <span id="male-total-voters">0</span> 명</span>
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-medium text-gray-600">무효:</span>
+                        <button class="male-invalid-minus-btn bg-gray-400 text-white font-bold w-6 h-6 rounded-md disabled:opacity-50 disabled:cursor-not-allowed" disabled>-</button>
+                        <span id="male-invalid-votes" class="font-bold text-gray-700 w-4 text-center">0</span>
+                        <button class="male-invalid-plus-btn bg-gray-500 hover:bg-gray-600 text-white font-bold w-6 h-6 rounded-md">+</button>
+                    </div>
+                </div>
+                <ul id="male-candidate-list" class="space-y-3 overflow-y-auto flex-grow custom-scrollbar pr-2"></ul>
+            </div>
+            <!-- 여학생 투표 섹션 -->
+            <div class="bg-red-50 p-6 rounded-2xl shadow-lg flex flex-col h-full">
+                <h2 class="text-2xl md:text-3xl font-bold text-center text-red-800 mb-4">👧🏻 여학생 후보</h2>
+                <div class="text-center text-lg font-semibold text-red-700 mb-4 bg-red-100 p-2 rounded-lg flex justify-center items-center gap-4">
+                    <span>투표 현황: <span id="female-current-votes">0</span> / <span id="female-total-voters">0</span> 명</span>
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-medium text-gray-600">무효:</span>
+                        <button class="female-invalid-minus-btn bg-gray-400 text-white font-bold w-6 h-6 rounded-md disabled:opacity-50 disabled:cursor-not-allowed" disabled>-</button>
+                        <span id="female-invalid-votes" class="font-bold text-gray-700 w-4 text-center">0</span>
+                        <button class="female-invalid-plus-btn bg-gray-500 hover:bg-gray-600 text-white font-bold w-6 h-6 rounded-md">+</button>
+                    </div>
+                </div>
+                <ul id="female-candidate-list" class="space-y-3 overflow-y-auto flex-grow custom-scrollbar pr-2"></ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- 재투표 설정 모달 -->
+    <div id="revote-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4">
+        <div id="revote-modal-content" class="bg-white rounded-2xl shadow-xl w-full max-w-3xl p-6 md:p-8 modal-enter">
+            <h2 class="text-2xl font-bold text-center mb-6">재투표 설정</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                <div><label for="revote-total-students" class="block text-sm font-medium text-gray-700">총 학생 수</label><input type="number" id="revote-total-students" class="mt-1 w-full p-2 border rounded-md"></div>
+                <div><label for="revote-absent-students" class="block text-sm font-medium text-gray-700">결석생 수</label><input type="number" id="revote-absent-students" class="mt-1 w-full p-2 border rounded-md"></div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <h3 class="font-semibold mb-2">남학생 후보</h3>
+                    <div id="revote-male-list" class="space-y-2 max-h-48 overflow-y-auto custom-scrollbar border p-3 rounded-md"></div>
+                </div>
+                <div>
+                    <h3 class="font-semibold mb-2">여학생 후보</h3>
+                    <div id="revote-female-list" class="space-y-2 max-h-48 overflow-y-auto custom-scrollbar border p-3 rounded-md"></div>
+                </div>
+            </div>
+            <div class="flex justify-end gap-4 mt-8">
+                <button id="cancel-revote-btn" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-6 rounded-lg">취소</button>
+                <button id="apply-revote-btn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg">투표 시작</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 확인 모달 -->
+    <div id="confirm-modal" class="hidden fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center">
+        <div class="bg-white rounded-lg p-6 shadow-lg text-center">
+            <p id="confirm-message" class="mb-4">정말 삭제하시겠습니까?</p>
+            <button id="confirm-yes" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded mr-2">예</button>
+            <button id="confirm-no" class="bg-gray-300 hover:bg-gray-400 text-black px-4 py-2 rounded">아니요</button>
+        </div>
+    </div>
+
+    <script>
+        // 전역 상태 변수
+        let maleCandidates = [];
+        let femaleCandidates = [];
+        let totalStudentsInput = document.getElementById('total-students');
+        let absentStudentsInput = document.getElementById('absent-students');
+
+        // DOM 요소
+        const setupScreen = document.getElementById('setup-screen');
+        const voteScreen = document.getElementById('vote-screen');
+        const startButton = document.getElementById('start-button');
+        const revoteButton = document.getElementById('revote-button');
+        const revoteModal = document.getElementById('revote-modal');
+        const revoteModalContent = document.getElementById('revote-modal-content');
+        const cancelRevoteBtn = document.getElementById('cancel-revote-btn');
+        const applyRevoteBtn = document.getElementById('apply-revote-btn');
+        const confirmModal = document.getElementById('confirm-modal');
+
+        // --- 초기 설정 및 시작 ---
+        startButton.addEventListener('click', () => {
+            const maleNames = document.getElementById('male-candidates').value.split(',').map(n => n.trim()).filter(Boolean);
+            const femaleNames = document.getElementById('female-candidates').value.split(',').map(n => n.trim()).filter(Boolean);
+            
+            const shuffle = arr => arr.sort(() => Math.random() - 0.5);
+            maleCandidates = shuffle(maleNames).map((name, i) => ({ name, symbol: i + 1, active: true }));
+            femaleCandidates = shuffle(femaleNames).map((name, i) => ({ name, symbol: i + 1, active: true }));
+
+            setupScreen.classList.add('hidden');
+            voteScreen.classList.remove('hidden');
+            resetAndRenderAll();
+        });
+
+        // --- 투표 로직 ---
+        function populateCandidates(gender, candidates) {
+            const listElement = document.getElementById(`${gender}-candidate-list`);
+            listElement.innerHTML = '';
+            const colors = gender === 'male' ? { text: 'text-blue-800' } : { text: 'text-red-800' };
+
+            candidates.filter(c => c.active).forEach(candidate => {
+                const li = document.createElement('li');
+                li.className = `rounded-lg shadow-sm flex items-stretch justify-between bg-white overflow-hidden`;
+                li.dataset.votes = 0;
+                li.dataset.symbol = candidate.symbol;
+
+                // Part 1: 후보자 정보 (득표수 증가 영역)
+                const candidateInfo = document.createElement('div');
+                candidateInfo.className = 'flex-shrink-0 flex items-center p-4 cursor-pointer transition-colors hover:bg-gray-50';
+                
+                // Part 2: 스티커 표시 영역 (득표수 감소 영역)
+                const stickerArea = document.createElement('div');
+                stickerArea.className = `flex-grow flex items-center gap-1 md:gap-2 p-4 cursor-pointer transition-colors bg-gray-100 hover:bg-gray-200 sticker-container flex-wrap`;
+
+                // Part 3: 득표수 표시 영역
+                const voteCountWrapper = document.createElement('div');
+                voteCountWrapper.className = 'flex-shrink-0 flex items-center justify-center w-20 bg-gray-100';
+                voteCountWrapper.innerHTML = `<span class="text-2xl font-bold ${colors.text} vote-count">0</span>`;
+
+                if (gender === 'female') {
+                    // 여학생: [득표수] [스티커] [이름 기호]
+                    stickerArea.classList.add('justify-start'); // 스티커 왼쪽 정렬
+                    candidateInfo.classList.add('justify-end'); // 이름/기호 오른쪽 정렬
+                    candidateInfo.innerHTML = `<span class="text-xl font-semibold text-gray-700 whitespace-nowrap">${candidate.name}</span><span class="ml-3 font-bold text-lg ${colors.text}">기호 ${candidate.symbol}</span>`;
+
+                    li.appendChild(voteCountWrapper);
+                    li.appendChild(stickerArea);
+                    li.appendChild(candidateInfo);
+                } else {
+                    // 남학생: [기호 이름] [스티커] [득표수]
+                    stickerArea.classList.add('justify-end'); // 스티커 오른쪽 정렬
+                    candidateInfo.innerHTML = `<span class="mr-3 font-bold text-lg ${colors.text}">기호 ${candidate.symbol}</span><span class="text-xl font-semibold text-gray-700 whitespace-nowrap">${candidate.name}</span>`;
+
+                    li.appendChild(candidateInfo);
+                    li.appendChild(stickerArea);
+                    li.appendChild(voteCountWrapper);
+                }
+
+                // Event Listeners
+                candidateInfo.addEventListener('click', () => {
+                    li.dataset.votes = parseInt(li.dataset.votes) + 1;
+                    renderStickers(li, gender);
+                    updateTotalVotes(gender, 1);
+                });
+                stickerArea.addEventListener('click', () => {
+                    if (parseInt(li.dataset.votes) > 0) {
+                        li.dataset.votes = parseInt(li.dataset.votes) - 1;
+                        renderStickers(li, gender);
+                        updateTotalVotes(gender, -1);
+                    }
+                });
+                listElement.appendChild(li);
+            });
+        }
+
+        function renderStickers(li, gender) {
+            const stickerContainer = li.querySelector('.sticker-container');
+            const voteCountElement = li.querySelector('.vote-count');
+            const votes = parseInt(li.dataset.votes);
+            stickerContainer.innerHTML = '';
+            voteCountElement.textContent = votes;
+            const stickerColor = gender === 'male' ? 'bg-blue-500' : 'bg-red-500';
+            for (let i = 0; i < Math.floor(votes / 5); i++) {
+                stickerContainer.innerHTML += `<span class="sticker-large w-8 h-8 rounded-full shadow-lg ${stickerColor} border-2 border-white text-white font-bold text-sm">5</span>`;
+            }
+            for (let i = 0; i < votes % 5; i++) {
+                stickerContainer.innerHTML += `<span class="sticker-small w-6 h-6 rounded-full shadow-md ${stickerColor} border-2 border-white"></span>`;
+            }
+        }
+
+        function updateTotalVotes(gender, change) {
+            const el = document.getElementById(`${gender}-current-votes`);
+            el.textContent = parseInt(el.textContent) + change;
+        }
+
+        // --- 무효표 로직 ---
+        ['male', 'female'].forEach(gender => {
+            const plusBtn = document.querySelector(`.${gender}-invalid-plus-btn`);
+            const minusBtn = document.querySelector(`.${gender}-invalid-minus-btn`);
+            const countEl = document.getElementById(`${gender}-invalid-votes`);
+
+            plusBtn.addEventListener('click', () => {
+                let currentCount = parseInt(countEl.textContent);
+                countEl.textContent = currentCount + 1;
+                updateTotalVotes(gender, 1);
+                minusBtn.disabled = false;
+            });
+
+            minusBtn.addEventListener('click', () => {
+                let currentCount = parseInt(countEl.textContent);
+                if (currentCount > 0) {
+                    countEl.textContent = currentCount - 1;
+                    updateTotalVotes(gender, -1);
+                    if (currentCount - 1 === 0) {
+                        minusBtn.disabled = true;
+                    }
+                }
+            });
+        });
+
+        // --- 재투표 모달 로직 ---
+        revoteButton.addEventListener('click', () => {
+            document.getElementById('revote-total-students').value = totalStudentsInput.value;
+            document.getElementById('revote-absent-students').value = absentStudentsInput.value;
+            renderRevoteLists();
+            revoteModal.classList.remove('hidden');
+            revoteModalContent.classList.remove('modal-leave');
+            revoteModalContent.classList.add('modal-enter');
+        });
+
+        function renderRevoteLists() {
+            const maleListEl = document.getElementById('revote-male-list');
+            const femaleListEl = document.getElementById('revote-female-list');
+            maleListEl.innerHTML = '';
+            femaleListEl.innerHTML = '';
+            
+            const createCandidateItem = (candidate, gender) => {
+                if (!candidate.active) return;
+                const div = document.createElement('div');
+                div.className = 'flex justify-between items-center bg-gray-50 p-2 rounded';
+                div.innerHTML = `<span>기호 ${candidate.symbol}. ${candidate.name}</span>`;
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'text-red-500 font-bold px-2';
+                deleteBtn.textContent = 'X';
+                deleteBtn.onclick = () => {
+                    showConfirm(`'${candidate.name}' 후보를 삭제하시겠습니까?`, () => {
+                        candidate.active = false;
+                        renderRevoteLists();
+                    });
+                };
+                div.appendChild(deleteBtn);
+                if (gender === 'male') maleListEl.appendChild(div);
+                else femaleListEl.appendChild(div);
+            };
+
+            maleCandidates.forEach(c => createCandidateItem(c, 'male'));
+            femaleCandidates.forEach(c => createCandidateItem(c, 'female'));
+        }
+
+        cancelRevoteBtn.addEventListener('click', () => {
+            revoteModalContent.classList.add('modal-leave');
+            setTimeout(() => revoteModal.classList.add('hidden'), 300);
+        });
+
+        applyRevoteBtn.addEventListener('click', () => {
+            totalStudentsInput.value = document.getElementById('revote-total-students').value;
+            absentStudentsInput.value = document.getElementById('revote-absent-students').value;
+            resetAndRenderAll();
+            cancelRevoteBtn.click();
+        });
+
+        // --- 전체 리셋 및 렌더링 ---
+        function resetAndRenderAll() {
+            const actualVoters = parseInt(totalStudentsInput.value) - parseInt(absentStudentsInput.value);
+            ['male', 'female'].forEach(gender => {
+                document.getElementById(`${gender}-total-voters`).textContent = actualVoters;
+                document.getElementById(`${gender}-current-votes`).textContent = 0;
+                document.getElementById(`${gender}-invalid-votes`).textContent = 0;
+                document.querySelector(`.${gender}-invalid-minus-btn`).disabled = true;
+            });
+            populateCandidates('male', maleCandidates);
+            populateCandidates('female', femaleCandidates);
+        }
+        
+        // --- 확인 모달 유틸리티 ---
+        function showConfirm(message, onConfirm) {
+            document.getElementById('confirm-message').textContent = message;
+            confirmModal.classList.remove('hidden');
+            const yesBtn = document.getElementById('confirm-yes');
+            const noBtn = document.getElementById('confirm-no');
+            
+            const yesHandler = () => {
+                onConfirm();
+                cleanup();
+            };
+            const cleanup = () => {
+                confirmModal.classList.add('hidden');
+                yesBtn.removeEventListener('click', yesHandler);
+                noBtn.removeEventListener('click', cleanup);
+            };
+            
+            yesBtn.addEventListener('click', yesHandler);
+            noBtn.addEventListener('click', cleanup);
+        }
+    </script>
+</body>
+</html>
